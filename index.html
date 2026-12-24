@@ -73,10 +73,13 @@ main.compact .line{margin-top:10px}
 .order #pool{align-content:flex-start}
 @media (min-height:850px){.order #tray{min-height:120px}}
 @media (prefers-reduced-motion:reduce){progress::-webkit-progress-value{transition:none}}
+#verdict{border-radius:8px;font-size:15px;font-weight:750;padding:1px 9px;white-space:nowrap}
+#score{display:flex;gap:12px;font-weight:650}#score span:first-child{color:#087553}#score span:last-child{color:#b22f49}
+.status{gap:4px;min-height:26px}
 </style>
 <main><header><div class=logo><svg viewBox="0 0 32 32" aria-hidden=true><defs><linearGradient id=g x2="1" y2="1"><stop stop-color="#41bbff"/><stop offset=".8" stop-color="#3359f5"/></linearGradient></defs><rect width="32" height="32" rx="10" fill="url(#g)"/><path d="M22 10a9 9 0 1 0 1 11v-5h-7" stroke="white" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>Grammar</div><button id=size aria-label="文字サイズ">Aa</button><button id=mist></button></header>
 <nav><div id=tabs><button>選択</button><button>整序</button><button>誤文訂正</button></div><select id=unit aria-label="ユニット"></select></nav>
-<div class=status><span id=count></span><span id=score></span></div><progress id=bar aria-label="進捗"></progress>
+<div class=status><span id=count></span><span id=verdict role=status aria-live=polite></span><span id=score></span></div><progress id=bar aria-label="進捗"></progress>
 <section id=question></section><div id=actions aria-live=polite></div><footer>暫定解答 ・ 公式解答未照合</footer></main>
 <dialog id=settings><strong>文字サイズ</strong><div class=row><button>小</button><button>標準</button><button>大</button></div></dialog>
 <script>
@@ -99,21 +102,23 @@ function init(r=false,reset=false){
 Array.from(t.children).forEach((b,i)=>b.onclick=()=>{if(i===t.selectedIndex&&!review)return;t.selectedIndex=i;u.selectedIndex=0;init()});u.onchange=()=>init();m.onclick=()=>init(!review)
 function stats(){
  Array.from(t.children).forEach((b,i)=>{b.classList.toggle('active',!review&&i==state.type);b.setAttribute('aria-pressed',!review&&i==state.type)})
- $('score').innerHTML='正解　<b>'+run.score+'</b>'
+ $('score').innerHTML='<span aria-label="正解 '+run.score+'">○ '+run.score+'</span><span aria-label="不正解 '+(run.pos-run.score)+'">× '+(run.pos-run.score)+'</span>'
  $('count').innerHTML=(review?'復習　':'')+'<b>'+Math.min(run.ids.length,run.pos+1)+'</b> / '+run.ids.length
  
  m.textContent=review?'戻る':'復習  '+state.bad.length;m.disabled=!review&&!state.bad.length
  $('bar').max=run.ids.length;$('bar').value=run.pos
 }
 function record(ok){
+ $('verdict').className=ok?'yes':'no'
+ $('verdict').textContent=ok?'○ 正解':'× 不正解'
  let id=run.ids[run.pos++];if(ok)run.score++
  state.bad=state.bad.filter(x=>x!==id);if(!ok)state.bad.push(id);save();let prev=$('count').innerHTML;stats();$('count').innerHTML=prev
 }
 function row(){a.innerHTML='<div class=row></div>';return a.firstChild}
 function judge(ok,answer){
  record(ok)
- if(ok){a.innerHTML='<aside class=yes>✓　正解</aside>';timer=setTimeout(draw,370)}
- else{a.innerHTML='<aside class=no>正解　'+answer+'</aside>';btn(a,'次へ →',draw,'primary').style.width='100%';reveal()}
+ if(ok){a.innerHTML='<aside class=yes>○ 正解</aside>';timer=setTimeout(draw,370)}
+ else{a.innerHTML='<aside class=no>× 不正解<br>正解　'+answer+'</aside>';btn(a,'次へ →',draw,'primary').style.width='100%';reveal()}
 }
 function reveal(){requestAnimationFrame(()=>{if(a.getBoundingClientRect().bottom>innerHeight)a.scrollIntoView({block:'end'})})}
 function fit(){
@@ -123,9 +128,10 @@ function fit(){
 }
 window.addEventListener('resize',fit)
 function draw(){
+ $('verdict').textContent='';$('verdict').className=''
  requestAnimationFrame(fit)
  stats();a.innerHTML='';scrollTo(0,0)
- if(run.pos>=run.ids.length){q.innerHTML='<div class=meta>演習終了</div><h1>'+run.score+' / '+run.pos+'</h1>正解率　'+Math.round(100*run.score/run.pos)+'%';btn(row(),review?'戻る':'もう一度',()=>init(false,!review),'primary');return}
+ if(run.pos>=run.ids.length){q.innerHTML='<div class=meta>演習終了</div><h1>'+run.score+' / '+run.pos+'</h1>正解率　'+Math.round(100*run.score/run.pos)+'%　不正解 '+(run.pos-run.score)+'問';btn(row(),review?'戻る':'もう一度',()=>init(false,!review),'primary');return}
  let id=run.ids[run.pos], [c,v,n,ans,stem,opts,jp]=data[id]
  document.querySelector('main').className=c===1?'order':''
  if(c===2&&opts)for(let [l,r] of [...opts].reverse())stem=stem.slice(0,l)+'<u>'+stem.slice(l,r)+'</u>'+stem.slice(r)
@@ -139,14 +145,14 @@ function draw(){
  let ok=i+1==ans
  record(ok)
  for(let z of r.children)z.disabled=true
- let good=r.children[ans-1];good.classList.add('right');good.firstChild.textContent='✓'
+ let good=r.children[ans-1];good.classList.add('right');good.firstChild.textContent='○'
  if(ok)timer=setTimeout(draw,370)
  else{b.classList.add('wrong');b.firstChild.textContent='×';let f=document.createElement('div');a.append(f);f.className='row';f.style.marginTop='14px';btn(f,'次へ →',draw,'primary');reveal()}
  })
  b.lang='en';b.insertAdjacentHTML('afterbegin','<i>'+(i+1)+'</i>')
  })
  return}
- if(c==2){btn(row(),'答えを見る',()=>{q.insertAdjacentHTML('beforeend','<aside>'+(ans=='○'?'○ 正しい文です':ans)+'</aside>');let r=row();[false,true].forEach(ok=>btn(r,ok?'○ 正解':'× 不正解',()=>{record(ok);draw()},ok?'yes':'no'));reveal()},'primary');return}
+ if(c==2){btn(row(),'答えを見る',()=>{q.insertAdjacentHTML('beforeend','<aside>'+(ans=='○'?'○ 正しい文です':ans)+'</aside>');let r=row();[false,true].forEach(ok=>btn(r,ok?'○ 正解':'× 不正解',()=>{record(ok);for(let z of r.children)z.disabled=true;timer=setTimeout(draw,370)},ok?'yes':'no'));reveal()},'primary');return}
  let [s,extra]=ans.split('|');solution=s.split(' ');words=ans.replace('|',' ').split(' ')
  for(let i=words.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[words[i],words[j]]=[words[j],words[i]]}
  if(words.join(' ')==s)words.reverse()
