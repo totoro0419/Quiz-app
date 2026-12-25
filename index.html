@@ -105,6 +105,20 @@ details:not([open]) .logStem{display:-webkit-box;-webkit-line-clamp:2;-webkit-bo
 .singleLog{width:100%;color:#2852c5;background:#f1f5ff;border:0;margin:8px 0 0;font-size:15px}
 #retryLog{margin-top:14px;min-height:50px}
 @media(max-width:370px){#logs,#mist,#size{padding:6px;font-size:14px}#logBox{padding:12px}.logLine{gap:5px;font-size:12px}}
+#rounds{display:flex;gap:6px;overflow:auto;flex:none;padding:10px 0 4px;scrollbar-width:thin}
+#rounds button{white-space:nowrap;font-size:14px;border:0;background:#f1f4fa;color:#50637d;min-height:41px;padding:8px 13px;border-radius:12px}
+#rounds button[aria-pressed=true]{background:#315bec;color:white}
+#logBox nav{margin:8px 0}
+#logBox #roundNote{padding:2px 0 7px;font-size:12px}
+#feed .logWrong,#feed .logRight{border-radius:11px;padding:10px 12px;margin:4px 0 10px;line-height:1.55}
+#feed .logWrong{background:#fff1f4}#feed .logRight{background:#e9faf3}
+#feed .logStamp{display:block;margin:10px 0 3px;font-size:12px}
+#feed .logJP{font-size:calc(14px * var(--zoom))}
+#feed .logStem u{text-underline-offset:3px}
+#feed .logLine{flex-wrap:wrap}
+#feed mark{background:#ffced7;color:inherit;border-radius:3px}
+#feed details[open]{padding-bottom:20px}
+#feed .singleLog{margin:0}
 </style>
 <main><header><div class=logo><svg viewBox="0 0 32 32" aria-hidden=true><defs><linearGradient id=g x2="1" y2="1"><stop stop-color="#41bbff"/><stop offset=".8" stop-color="#3359f5"/></linearGradient></defs><rect width="32" height="32" rx="10" fill="url(#g)"/><path d="M22 10a9 9 0 1 0 1 11v-5h-7" stroke="white" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>Grammar</div><button id=size aria-label="文字サイズ">Aa</button><button id=logs aria-label="誤答履歴">履歴</button><button id=mist></button></header>
 <nav><div id=tabs><button>選択</button><button>整序</button><button>誤文訂正</button></div><select id=unit aria-label="ユニット"></select></nav>
@@ -112,8 +126,8 @@ details:not([open]) .logStem{display:-webkit-box;-webkit-line-clamp:2;-webkit-bo
 <section id=question></section><div id=actions aria-live=polite></div><footer>暫定解答 ・ 公式解答未照合</footer></main>
 <dialog id=logBox aria-label="誤答履歴">
 <header>誤答履歴 <span id=totLog></span><button id=closeLog aria-label="閉じる">×</button></header>
-<nav><select id=sortLog aria-label="並び順"><option value=time>新しい順</option><option value=freq>回数順</option></select><select id=kindLog aria-label="問題形式"><option>全形式</option><option>選択</option><option>整序</option><option>誤文訂正</option></select><label><input type=checkbox id=pendingLog>要復習のみ</label></nav>
-<small id=logWarning hidden>履歴を保存できません</small>
+<div id=rounds role=group aria-label="周回"></div><nav><select id=sortLog aria-label="並び順"><option value=time>新しい順</option><option value=freq>回数順</option></select><select id=kindLog aria-label="問題形式"><option>全形式</option><option>選択</option><option>整序</option><option>誤文訂正</option></select><label><input type=checkbox id=pendingLog>要復習のみ</label></nav>
+<small id=roundNote></small><small id=logWarning hidden>履歴を保存できません</small>
 <div id=feed></div><button class=primary id=retryLog></button></dialog>
 <dialog id=settings><strong>文字サイズ</strong><div class=row><button>小</button><button>標準</button><button>大</button></div></dialog>
 <script>
@@ -146,7 +160,8 @@ window.addEventListener('storage',e=>{
 })
 function logMiss(id,pick){
  const input=data[id][0]===1?chosen.map(i=>words[i]).join(' ').replaceAll('_',' '):pick??null
- misses.push([id,Date.now(),input,review])
+ const origin=review?run.origins.get(id):[run.lap,key]
+ misses.push([id,Date.now(),input,review,...(origin||[0,null])])
  storeLog()
 }
 function day(ts){
@@ -157,12 +172,30 @@ function day(ts){
 function put(parent,tag,txt,cls=''){
  const el=document.createElement(tag);el.className=cls;el.textContent=txt;parent.append(el);return el
 }
+let currentLap='all',origins=new Map()
+function lapName(lap){return lap==='all'?'すべて':lap?lap+'周目':'更新前'}
+function showLaps(){
+ const box=$('rounds'),offset=box.scrollLeft
+ box.replaceChildren()
+ const laps=new Set([1])
+ for(const r of Object.values(state.runs))laps.add(r.lap||1)
+ for(const hit of misses)laps.add(hit[4]||0)
+ for(const lap of ['all',...[...laps].filter(Boolean).sort((x,y)=>x-y),...(laps.has(0)?[0]:[])]){
+ const b=btn(box,lapName(lap),()=>{currentLap=lap;drawLog();box.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'})})
+ b.setAttribute('aria-pressed',currentLap===lap)
+ }
+ box.scrollLeft=offset
+ $('roundNote').textContent=currentLap===0?'元の周回が不明な記録とその復習です。':'形式・範囲別に集計。復習の誤答は元の周に含めます。'
+}
 function drawLog(){
+ showLaps()
  const grouped=$('sortLog').value==='freq',filter=$('kindLog').selectedIndex-1,only=$('pendingLog').checked
- const rows=misses.filter(([id])=>(filter<0||data[id][0]===filter)&&(!only||state.bad.includes(id))).reverse()
+ const rows=misses.filter(([id,,,,lap])=>(currentLap==="all"||(lap||0)===currentLap)&&(filter<0||data[id][0]===filter)&&(!only||state.bad.includes(id))).reverse()
  const groups=new Map()
  for(const hit of rows){if(!groups.has(hit[0]))groups.set(hit[0],[]);groups.get(hit[0]).push(hit)}
- const list=grouped?[...groups.values()].sort((x,y)=>y.length-x.length):rows.map(x=>[x])
+ const list=[...groups.values()]
+ if(grouped)list.sort((x,y)=>y.length-x.length)
+ origins=new Map(list.map(([h])=>[h[0],[h[4]||0,h[5]||null]]))
  logIds=[...new Set(list.map(x=>x[0][0]))]
  $('totLog').textContent=rows.length+'件 ・ '+groups.size+'問'
  $('retryLog').disabled=!logIds.length
@@ -178,21 +211,32 @@ function drawLog(){
  let card=put(feed,'details',''),summary=put(card,'summary',''),line=put(summary,'div','','logLine')
  put(line,'b',types[c]+'　U'+pad(v)+' · Q'+pad(n))
  const d=new Date(ts)
- put(line,'span',grouped?hits.length+'件':ts?pad(d.getHours())+':'+pad(d.getMinutes()):'移行分')
+ put(line,'span',hits.length+'件')
  put(line,'em',state.bad.includes(id)?'要復習':'正解済み',state.bad.includes(id)?'no':'yes')
- put(summary,'div',stem.replace(/~\d?/g,'_____'),'logStem')
+ const prompt=put(summary,'div',stem.replace(/~\d?/g,'_____'),'logStem')
+ if(c===2&&opts){
+ prompt.replaceChildren();let last=0
+ for(const [l,r] of opts){prompt.append(stem.slice(last,l));put(prompt,'u',stem.slice(l,r));last=r}
+ prompt.append(stem.slice(last))
+ }
  card.ontoggle=()=>{
  if(!card.open||card.children.length>1)return
  if(jp)put(card,'div',jp,'logJP')
  if(c===1)put(card,'div','語群　'+ans.replace('|',' ').split(' ').map(w=>w.replaceAll('_',' ')).sort().join(' / '),'logJP')
  const correct=c===0?ans+'. '+opts[+ans-1]:c===1?ans.split('|')[0].replaceAll('_',' '):ans==='○'?'正しい文です':ans
- for(const [,when,value,isReview] of hits){
- const stamp=new Date(when)
- if(grouped)put(card,'small',day(when)+(when?' '+pad(stamp.getHours())+':'+pad(stamp.getMinutes()):''))
- const input=!when?'回答記録なし':c===2?'自己採点で ×':c===0?value+'. '+opts[value-1]:value
- put(card,'div',(isReview?'復習時の回答　':'回答　')+input,'logWrong')
- }
  put(card,'div','正解　'+correct,'logRight')
+ for(const [,when,value,isReview,lap,scope] of hits){
+ const stamp=new Date(when)
+ const source=scope?(scope.endsWith('-0')?'全範囲':'Unit別'):''
+ put(card,'small',[lapName(lap),source,isReview?'復習':'',day(when)+(when?' '+pad(stamp.getHours())+':'+pad(stamp.getMinutes()):'')].filter(Boolean).join(' · '),'logStamp')
+ const input=!when?'回答記録なし':c===2?'自己採点で ×':c===0?value+'. '+opts[value-1]:value
+ const wrong=put(card,'div',c===2?input:'回答　'+input,'logWrong')
+ if(c===1&&when&&value){
+ const actual=value.split(' '),expected=correct.split(' ')
+ const pos=actual.findIndex((word,i)=>word!==expected[i])
+ if(pos!==-1){wrong.textContent='回答　'+actual.slice(0,pos).join(' ')+' ';put(wrong,'mark',actual[pos]);wrong.append(' '+actual.slice(pos+1).join(' '))}
+ }
+ }
  btn(card,'この問題を解く',()=>startLog([id]),'singleLog')
  }
  }
@@ -200,25 +244,27 @@ function drawLog(){
  }
  more()
 }
-function startLog(ids){logBox.close();init(true,false,ids)}
+function startLog(ids){logBox.close();init(true,false,ids,origins)}
 $('retryLog').onclick=()=>startLog(logIds)
 $('logs').onclick=()=>{logBox.showModal();drawLog()}
 $('closeLog').onclick=()=>logBox.close()
 $('kindLog').onchange=$('sortLog').onchange=$('pendingLog').onchange=drawLog
 
-function init(r=false,reset=false,idsOverride){
+function init(r=false,reset=false,idsOverride,fromLog){
  clearTimeout(timer);review=r;state.type=t.selectedIndex;state.unit=u.selectedIndex
  key=state.type+'-'+state.unit
+ const lap=(state.runs[key]?.lap||1)+(reset?1:0)
  if(reset)delete state.runs[key]
  let ids=r?(idsOverride||[...state.bad]):data.map((_,i)=>i).filter(i=>data[i][0]==state.type&&(!state.unit||data[i][1]==state.unit))
- let fresh={ids,pos:0,score:0}
- run=r?fresh:(state.runs[key]??=fresh);save();draw()
+ let fresh={ids,pos:0,score:0,lap}
+ if(r)fresh.origins=fromLog||new Map(misses.map(h=>[h[0],[h[4]||0,h[5]||null]]))
+ run=r?fresh:(state.runs[key]??=fresh);run.lap??=1;save();draw()
 }
 Array.from(t.children).forEach((b,i)=>b.onclick=()=>{if(i===t.selectedIndex&&!review)return;t.selectedIndex=i;u.selectedIndex=0;init()});u.onchange=()=>init();m.onclick=()=>init(!review)
 function stats(){
  Array.from(t.children).forEach((b,i)=>{b.classList.toggle('active',!review&&i==state.type);b.setAttribute('aria-pressed',!review&&i==state.type)})
  $('score').innerHTML='<span aria-label="正解 '+run.score+'">○ '+run.score+'</span><span aria-label="不正解 '+(run.pos-run.score)+'">× '+(run.pos-run.score)+'</span>'
- $('count').innerHTML=(review?'復習　':'')+'<b>'+Math.min(run.ids.length,run.pos+1)+'</b> / '+run.ids.length
+ $('count').innerHTML=(review?'復習　':run.lap+'周目　')+'<b>'+Math.min(run.ids.length,run.pos+1)+'</b> / '+run.ids.length
  
  m.textContent=review?'戻る':'復習  '+state.bad.length;m.disabled=!review&&!state.bad.length
  $('bar').max=run.ids.length;$('bar').value=run.pos
@@ -246,7 +292,7 @@ function draw(){
  $('verdict').textContent='';$('verdict').className=''
  requestAnimationFrame(fit)
  stats();a.innerHTML='';scrollTo(0,0)
- if(run.pos>=run.ids.length){q.innerHTML='<div class=meta>演習終了</div><h1>'+run.score+' / '+run.pos+'</h1>正解率　'+Math.round(100*run.score/run.pos)+'%　不正解 '+(run.pos-run.score)+'問';btn(row(),review?'戻る':'もう一度',()=>init(false,!review),'primary');return}
+ if(run.pos>=run.ids.length){q.innerHTML='<div class=meta>演習終了</div><h1>'+run.score+' / '+run.pos+'</h1>正解率　'+Math.round(100*run.score/run.pos)+'%　不正解 '+(run.pos-run.score)+'問';btn(row(),review?'戻る':'もう一度（'+(run.lap+1)+'周目）',()=>init(false,!review),'primary');return}
  let id=run.ids[run.pos], [c,v,n,ans,stem,opts,jp]=data[id]
  document.querySelector('main').className=c===1?'order':''
  if(c===2&&opts)for(let [l,r] of [...opts].reverse())stem=stem.slice(0,l)+'<u>'+stem.slice(l,r)+'</u>'+stem.slice(r)

@@ -1,10 +1,10 @@
-const key='grammar-307-text-v4'
+const key='grammar-307-text-v5'
 const paths=['./index.html','./manifest.webmanifest','./icon.svg']
 self.oninstall=e=>e.waitUntil((async()=>{
  const cache=await caches.open(key)
  for(const path of paths){
  const res=await fetch(path+'?build='+key,{cache:'reload'})
- if(!res.ok || (path.endsWith('html')&&!(await res.clone().text()).includes('id=logBox')))throw Error('Incomplete update')
+ if(!res.ok || (path.endsWith('html')&&!(await res.clone().text()).includes('id=rounds')))throw Error('Incomplete update')
  await cache.put(path,res)
  }
  await self.skipWaiting()
