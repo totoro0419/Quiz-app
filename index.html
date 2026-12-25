@@ -119,7 +119,7 @@ details:not([open]) .logStem{display:-webkit-box;-webkit-line-clamp:2;-webkit-bo
 #feed mark{background:#ffced7;color:inherit;border-radius:3px}
 #feed details[open]{padding-bottom:20px}
 #feed .singleLog{margin:0}
-.numGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;padding:6px 0}
+.numGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:6px 0}
 #feed .numGrid details{padding:0;border:0;min-width:0}
 #feed .numGrid summary{border:1px solid #dbe5f6;border-radius:12px;text-align:center;padding:12px 0;font-size:14px;font-weight:650;color:#254cb9;background:#f6f9ff}
 #feed .numGrid details[open]{grid-column:1/-1;padding:0 0 12px}
@@ -132,7 +132,7 @@ details:not([open]) .logStem{display:-webkit-box;-webkit-line-clamp:2;-webkit-bo
 <section id=question></section><div id=actions aria-live=polite></div><footer>暫定解答 ・ 公式解答未照合</footer></main>
 <dialog id=logBox aria-label="誤答履歴">
 <header>誤答履歴 <span id=totLog></span><button id=closeLog aria-label="閉じる">×</button></header>
-<div id=rounds role=group aria-label="周回"></div><nav><select id=sortLog aria-label="並び順"><option value=time>新しい順</option><option value=freq>回数順</option></select><select id=kindLog aria-label="問題形式"><option>全形式</option><option>選択</option><option>整序</option><option>誤文訂正</option></select><label><input type=checkbox id=pendingLog>要復習のみ</label></nav>
+<div id=rounds role=group aria-label="周回"></div><nav><select id=sortLog aria-label="並び順"><option value=number>番号順</option><option value=time>新しい順</option><option value=freq>回数順</option></select><select id=kindLog aria-label="問題形式"><option>全形式</option><option>選択</option><option>整序</option><option>誤文訂正</option></select><label><input type=checkbox id=pendingLog>要復習のみ</label></nav>
 <small id=roundNote></small><small id=logWarning hidden>履歴を保存できません</small>
 <div id=feed></div><button class=primary id=retryLog></button></dialog>
 <dialog id=settings><strong>文字サイズ</strong><div class=row><button>小</button><button>標準</button><button>大</button></div></dialog>
@@ -195,12 +195,16 @@ function showLaps(){
 }
 function drawLog(){
  showLaps()
- const grouped=$('sortLog').value==='freq',filter=$('kindLog').selectedIndex-1,only=$('pendingLog').checked
+ const sortMode=$('sortLog').value,filter=$('kindLog').selectedIndex-1,only=$('pendingLog').checked
  const rows=misses.filter(([id,,,,lap])=>(currentLap==="all"||(lap||0)===currentLap)&&(filter<0||data[id][0]===filter)&&(!only||state.bad.includes(id))).reverse()
  const groups=new Map()
  for(const hit of rows){if(!groups.has(hit[0]))groups.set(hit[0],[]);groups.get(hit[0]).push(hit)}
  const list=[...groups.values()]
- if(grouped)list.sort((x,y)=>y.length-x.length)
+ if(sortMode==='number')list.sort((x,y)=>{
+ const [a,b,c]=data[x[0][0]],[d,e,f]=data[y[0][0]]
+ return a-d||b-e||c-f
+ })
+ else if(sortMode==='freq')list.sort((x,y)=>y.length-x.length)
  origins=new Map(list.map(([h])=>[h[0],[h[4]||0,h[5]||null]]))
  logIds=[...new Set(list.map(x=>x[0][0]))]
  $('totLog').textContent=rows.length+'件 ・ '+groups.size+'問'
