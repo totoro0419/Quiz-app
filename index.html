@@ -119,6 +119,12 @@ details:not([open]) .logStem{display:-webkit-box;-webkit-line-clamp:2;-webkit-bo
 #feed mark{background:#ffced7;color:inherit;border-radius:3px}
 #feed details[open]{padding-bottom:20px}
 #feed .singleLog{margin:0}
+.numGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;padding:6px 0}
+#feed .numGrid details{padding:0;border:0;min-width:0}
+#feed .numGrid summary{border:1px solid #dbe5f6;border-radius:12px;text-align:center;padding:12px 0;font-size:14px;font-weight:650;color:#254cb9;background:#f6f9ff}
+#feed .numGrid details[open]{grid-column:1/-1;padding:0 0 12px}
+#feed .numGrid details[open] summary{background:#315bec;color:white;margin-bottom:8px}
+#feed h3{margin-top:9px}
 </style>
 <main><header><div class=logo><svg viewBox="0 0 32 32" aria-hidden=true><defs><linearGradient id=g x2="1" y2="1"><stop stop-color="#41bbff"/><stop offset=".8" stop-color="#3359f5"/></linearGradient></defs><rect width="32" height="32" rx="10" fill="url(#g)"/><path d="M22 10a9 9 0 1 0 1 11v-5h-7" stroke="white" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>Grammar</div><button id=size aria-label="文字サイズ">Aa</button><button id=logs aria-label="誤答履歴">履歴</button><button id=mist></button></header>
 <nav><div id=tabs><button>選択</button><button>整序</button><button>誤文訂正</button></div><select id=unit aria-label="ユニット"></select></nav>
@@ -202,25 +208,26 @@ function drawLog(){
  $('retryLog').textContent='まとめて復習（'+logIds.length+'問）'
  feed.replaceChildren();feed.scrollTop=0
  if(!list.length){put(feed,'p',misses.length?'該当する履歴はありません。':'まだ誤答はありません。間違えた問題がここに残ります。','empty');return}
- let cursor=0,prev=''
- function more(){
- const end=Math.min(list.length,cursor+40)
- for(;cursor<end;cursor++){
- const hits=list[cursor],[id,ts]=hits[0],[c,v,n,ans,stem,opts,jp]=data[id],date=day(ts)
- if(!grouped&&date!==prev){put(feed,'h3',date);prev=date}
- let card=put(feed,'details',''),summary=put(card,'summary',''),line=put(summary,'div','','logLine')
- put(line,'b',types[c]+'　U'+pad(v)+' · Q'+pad(n))
- const d=new Date(ts)
- put(line,'span',hits.length+'件')
- put(line,'em',state.bad.includes(id)?'要復習':'正解済み',state.bad.includes(id)?'no':'yes')
- const prompt=put(summary,'div',stem.replace(/~\d?/g,'_____'),'logStem')
+ for(const [kind,label] of types.entries()){
+ const entries=list.filter(h=>data[h[0][0]][0]===kind)
+ if(!entries.length)continue
+ if(filter<0)put(feed,'h3',label)
+ const grid=put(feed,'div','','numGrid')
+ for(const hits of entries){
+ const [id]=hits[0],[c,v,n,ans,stem,opts,jp]=data[id]
+ const card=put(grid,'details',''),summary=put(card,'summary','U'+pad(v)+' · Q'+pad(n))
+ summary.setAttribute('aria-label',label+' Unit '+v+' 問題 '+n)
+ card.ontoggle=()=>{
+ if(!card.open)return
+ requestAnimationFrame(()=>{if(card.open&&card.getBoundingClientRect().bottom>feed.getBoundingClientRect().bottom)feed.scrollTop+=card.getBoundingClientRect().top-feed.getBoundingClientRect().top})
+ if(card.children.length>1)return
+ put(card,'small',hits.length+'件　'+(state.bad.includes(id)?'要復習':'正解済み'))
+ const prompt=put(card,'div',stem.replace(/~\d?/g,'_____'),'logStem')
  if(c===2&&opts){
  prompt.replaceChildren();let last=0
  for(const [l,r] of opts){prompt.append(stem.slice(last,l));put(prompt,'u',stem.slice(l,r));last=r}
  prompt.append(stem.slice(last))
  }
- card.ontoggle=()=>{
- if(!card.open||card.children.length>1)return
  if(jp)put(card,'div',jp,'logJP')
  if(c===1)put(card,'div','語群　'+ans.replace('|',' ').split(' ').map(w=>w.replaceAll('_',' ')).sort().join(' / '),'logJP')
  const correct=c===0?ans+'. '+opts[+ans-1]:c===1?ans.split('|')[0].replaceAll('_',' '):ans==='○'?'正しい文です':ans
@@ -240,9 +247,7 @@ function drawLog(){
  btn(card,'この問題を解く',()=>startLog([id]),'singleLog')
  }
  }
- if(cursor<list.length){const b=btn(feed,'さらに表示',()=>{b.remove();more()},'singleLog')}
  }
- more()
 }
 function startLog(ids){logBox.close();init(true,false,ids,origins)}
 $('retryLog').onclick=()=>startLog(logIds)
